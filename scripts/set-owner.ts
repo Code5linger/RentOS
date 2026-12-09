@@ -9,16 +9,25 @@ import { parseArgs } from "node:util";
 import { PrismaClient } from "@prisma/client";
 import { CATEGORIES } from "../src/sample/nirala";
 
-const { values } = parseArgs({
-  options: { email: { type: "string" }, password: { type: "string" }, name: { type: "string" }, building: { type: "string" } },
-});
-const email = (values.email ?? process.env.OWNER_EMAIL ?? "").trim().toLowerCase();
-const password = values.password ?? process.env.OWNER_PASSWORD ?? "";
-
 function fail(msg: string): never {
   console.error(msg);
   process.exit(1);
 }
+
+let values: { email?: string; password?: string; name?: string; building?: string };
+try {
+  ({ values } = parseArgs({
+    options: { email: { type: "string" }, password: { type: "string" }, name: { type: "string" }, building: { type: "string" } },
+  }));
+} catch (e) {
+  fail(
+    `${e instanceof Error ? e.message : String(e)}\n` +
+      "The flags are --email, --password, --name and --building. A value that starts with \"-\" must be written as --password=\"-...\",\n" +
+      "or set OWNER_EMAIL and OWNER_PASSWORD as environment variables instead of using the flags.",
+  );
+}
+const email = (values.email ?? process.env.OWNER_EMAIL ?? "").trim().toLowerCase();
+const password = values.password ?? process.env.OWNER_PASSWORD ?? "";
 if (!/^\S+@\S+\.\S+$/.test(email)) fail("Give the owner's email: --email you@example.com");
 if (password.length < 10) fail('Give a password of at least 10 characters: --password "..."');
 
