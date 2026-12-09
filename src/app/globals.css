@@ -22,6 +22,10 @@ nav.tabsnav a[aria-current=page]{background:var(--ink);color:var(--panel)}
 nav.tabsnav .n{font-size:13px;font-weight:600;min-width:20px;text-align:center;border-radius:99px;padding:0 6px;background:var(--badbg);color:var(--bad)}
 nav.tabsnav .n.w{background:var(--warnbg);color:var(--warn)}
 .month{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-weight:600;white-space:nowrap}
+.month .mtxt{display:flex;flex-direction:column;line-height:1.2}
+.month .mtxt small{font-size:11px;font-weight:500;color:var(--mute)}
+.month .mbar{width:64px;height:6px;border-radius:99px;background:var(--line2);overflow:hidden}
+.month .mbar i{display:block;height:100%;border-radius:99px;background:var(--ok)}
 .topright{display:flex;align-items:center;gap:8px}
 main{max-width:1200px;margin:0 auto;padding:28px 24px 48px}
 .foot{max-width:1200px;margin:0 auto;padding:0 24px 40px;color:var(--faint);font-size:13px}
