@@ -1,0 +1,440 @@
+// RentOS data model. Every number on screen is computed from four ledgers:
+// charges, payments with allocations, meter readings and expenses. Nothing is stored twice.
+// Money is NUMERIC(12,2), rates NUMERIC(10,4). Periods are "YYYY-MM" strings (Asia/Dhaka).
+// Charges, payments and allocations are never updated or deleted (enforced by triggers in the
+// init migration); a correction is a new adjustment or reversal row with an audit entry.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  HELPER
+}
+
+enum MeterKind {
+  MAIN
+  SUB
+}
+
+enum ReadingKind {
+  ACTUAL
+  ESTIMATED
+}
+
+enum PolicyKind {
+  FIXED
+  ACTUAL
+  CUSTOM
+}
+
+enum Rounding {
+  NEAREST_1
+  NEAREST_5
+  UP_1
+  NONE
+}
+
+enum ChargeKind {
+  RENT
+  ELECTRICITY
+  OTHER
+  ADJUSTMENT
+  OPENING
+}
+
+enum PaymentMethod {
+  CASH
+  BKASH
+  NAGAD
+  BANK
+  DEPOSIT
+}
+
+enum DepositKind {
+  HELD
+  DEDUCTED
+  REFUNDED
+}
+
+enum ExpenseStatus {
+  UNPAID
+  PAID
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         Role      @default(OWNER)
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+  auditLogs    AuditLog[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Property {
+  id                 String   @id @default(cuid())
+  name               String
+  address            String   @default("")
+  currency           String   @default("BDT")
+  timezone           String   @default("Asia/Dhaka")
+  rentDueDay         Int      @default(10)
+  graceDays          Int      @default(0)
+  electricityDueDays Int      @default(7)
+  breakEvenBandPct   Decimal  @default(5) @db.Decimal(5, 2)
+  payToLine          String   @default("Pay by bKash, Nagad or cash to the owner.")
+  mainMeterLabel     String   @default("")
+  createdAt          DateTime @default(now())
+
+  units              Unit[]
+  meters             Meter[]
+  tenants            Tenant[]
+  tenancies          Tenancy[]
+  readings           MeterReading[]
+  utilityBills       UtilityBill[]
+  policies           BillingPolicy[]
+  runs               ElectricityRun[]
+  charges            Charge[]
+  payments           Payment[]
+  expenses           Expense[]
+  expenseCategories  ExpenseCategory[]
+  recurringExpenses  RecurringExpense[]
+  auditLogs          AuditLog[]
+}
+
+model Unit {
+  id          String    @id @default(cuid())
+  propertyId  String
+  label       String
+  floor       Int
+  defaultRent Decimal   @db.Decimal(12, 2)
+  sortOrder   Int       @default(0)
+  property    Property  @relation(fields: [propertyId], references: [id])
+  meters      Meter[]
+  tenancies   Tenancy[]
+
+  @@unique([propertyId, label])
+}
+
+model Meter {
+  id             String         @id @default(cuid())
+  propertyId     String
+  unitId         String?
+  serial         String
+  kind           MeterKind
+  installedOn    DateTime       @db.Date
+  // Reading on the day it was installed; the first period's "previous" reading.
+  openingReading Decimal        @db.Decimal(12, 2)
+  // Period of the first usage month this meter measures (YYYY-MM).
+  firstPeriod    String         @db.Char(7)
+  retiredOn      DateTime?      @db.Date
+  property       Property       @relation(fields: [propertyId], references: [id])
+  unit           Unit?          @relation(fields: [unitId], references: [id])
+  readings       MeterReading[]
+
+  @@index([propertyId])
+}
+
+model Tenant {
+  id              String        @id @default(cuid())
+  propertyId      String
+  name            String
+  phone           String
+  nid             String?
+  notes           String        @default("")
+  preferredMethod PaymentMethod @default(CASH)
+  createdAt       DateTime      @default(now())
+  property        Property      @relation(fields: [propertyId], references: [id])
+  tenancies       Tenancy[]
+  payments        Payment[]
+
+  @@index([propertyId])
+}
+
+model Tenancy {
+  id             String         @id @default(cuid())
+  propertyId     String
+  tenantId       String
+  unitId         String
+  startDate      DateTime       @db.Date
+  endDate        DateTime?      @db.Date
+  leaseEnd       DateTime?      @db.Date
+  // First month RentOS bills this tenancy for. Earlier history comes in as one OPENING charge.
+  billingFrom    String         @db.Char(7)
+  // Meter readings at move-in and move-out split a period's electricity between tenancies.
+  openingReading Decimal?       @db.Decimal(12, 2)
+  closingReading Decimal?       @db.Decimal(12, 2)
+  createdAt      DateTime       @default(now())
+  property       Property       @relation(fields: [propertyId], references: [id])
+  tenant         Tenant         @relation(fields: [tenantId], references: [id])
+  unit           Unit           @relation(fields: [unitId], references: [id])
+  rentTerms      RentTerm[]
+  charges        Charge[]
+  deposits       DepositEntry[]
+
+  @@index([propertyId])
+  @@index([tenantId])
+}
+
+model RentTerm {
+  id            String   @id @default(cuid())
+  tenancyId     String
+  amount        Decimal  @db.Decimal(12, 2)
+  effectiveFrom String   @db.Char(7)
+  createdAt     DateTime @default(now())
+  tenancy       Tenancy  @relation(fields: [tenancyId], references: [id])
+
+  @@unique([tenancyId, effectiveFrom])
+}
+
+model MeterReading {
+  id             String        @id @default(cuid())
+  propertyId     String
+  meterId        String
+  // Usage month this reading closes. Read on the 1st of the next month.
+  period         String        @db.Char(7)
+  value          Decimal       @db.Decimal(12, 2)
+  readOn         DateTime      @db.Date
+  kind           ReadingKind   @default(ACTUAL)
+  // Id of the reading that replaced this one. Superseded readings stay as history.
+  supersededById String?       @unique
+  reason         String?
+  createdAt      DateTime      @default(now())
+  property       Property      @relation(fields: [propertyId], references: [id])
+  meter          Meter         @relation(fields: [meterId], references: [id])
+
+  // One active reading per (meter, period) is enforced by a partial unique index in SQL.
+  @@index([meterId, period])
+}
+
+model UtilityBill {
+  id         String    @id @default(cuid())
+  propertyId String
+  period     String    @db.Char(7)
+  total      Decimal   @db.Decimal(12, 2)
+  energy     Decimal?  @db.Decimal(12, 2)
+  demand     Decimal?  @db.Decimal(12, 2)
+  vat        Decimal?  @db.Decimal(12, 2)
+  other      Decimal?  @db.Decimal(12, 2)
+  issuedOn   DateTime  @db.Date
+  dueOn      DateTime  @db.Date
+  expenseId  String?   @unique
+  createdAt  DateTime  @default(now())
+  property   Property  @relation(fields: [propertyId], references: [id])
+  expense    Expense?  @relation(fields: [expenseId], references: [id])
+
+  @@unique([propertyId, period])
+}
+
+model BillingPolicy {
+  id            String     @id @default(cuid())
+  propertyId    String
+  kind          PolicyKind
+  rate          Decimal    @db.Decimal(10, 4)
+  rounding      Rounding   @default(NEAREST_1)
+  // Standing policies apply from this usage month on. A CUSTOM policy applies to this month only.
+  effectiveFrom String     @db.Char(7)
+  createdAt     DateTime   @default(now())
+  property      Property   @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId, effectiveFrom])
+}
+
+model ElectricityRun {
+  id         String     @id @default(cuid())
+  propertyId String
+  period     String     @db.Char(7)
+  billPeriod String     @db.Char(7)
+  policyKind PolicyKind
+  rate       Decimal    @db.Decimal(10, 4)
+  rounding   Rounding
+  dueOn      DateTime   @db.Date
+  createdAt  DateTime   @default(now())
+  createdBy  String?
+  property   Property   @relation(fields: [propertyId], references: [id])
+
+  @@unique([propertyId, period])
+}
+
+model Charge {
+  id         String       @id @default(cuid())
+  propertyId String
+  tenancyId  String
+  kind       ChargeKind
+  // Rent: the rent month. Electricity: the usage month. Adjustment/other: the month it relates to.
+  period     String       @db.Char(7)
+  // Statement month the charge appears on.
+  billPeriod String       @db.Char(7)
+  // Positive for a charge, negative for a credit adjustment.
+  amount     Decimal      @db.Decimal(12, 2)
+  dueOn      DateTime     @db.Date
+  issuedOn   DateTime     @db.Date
+  label      String
+  units      Decimal?     @db.Decimal(12, 2)
+  rate       Decimal?     @db.Decimal(10, 4)
+  rounding   Rounding?
+  estimated  Boolean      @default(false)
+  reason     String?
+  sourceId   String?
+  reversesId String?
+  createdAt  DateTime     @default(now())
+  property   Property     @relation(fields: [propertyId], references: [id])
+  tenancy    Tenancy      @relation(fields: [tenancyId], references: [id])
+  allocations Allocation[]
+
+  // Unique (tenancy, kind, period) for RENT and ELECTRICITY is a partial unique index in SQL.
+  @@index([propertyId, billPeriod])
+  @@index([tenancyId])
+}
+
+model Payment {
+  id             String           @id @default(cuid())
+  propertyId     String
+  tenantId       String
+  amount         Decimal          @db.Decimal(12, 2)
+  receivedOn     DateTime         @db.Date
+  method         PaymentMethod
+  reference      String?
+  note           String           @default("")
+  idempotencyKey String           @unique
+  createdAt      DateTime         @default(now())
+  createdBy      String?
+  property       Property         @relation(fields: [propertyId], references: [id])
+  tenant         Tenant           @relation(fields: [tenantId], references: [id])
+  allocations    Allocation[]
+  reversal       PaymentReversal?
+
+  // Unique (method, lower(reference)) where a reference exists: partial unique index in SQL.
+  @@index([propertyId, receivedOn])
+  @@index([tenantId])
+}
+
+// A voided payment keeps its row; this reversal row (with its reason) takes it out of every total.
+model PaymentReversal {
+  id        String   @id @default(cuid())
+  paymentId String   @unique
+  reason    String
+  createdAt DateTime @default(now())
+  createdBy String?
+  payment   Payment  @relation(fields: [paymentId], references: [id])
+}
+
+model Allocation {
+  id        String   @id @default(cuid())
+  paymentId String
+  chargeId  String
+  amount    Decimal  @db.Decimal(12, 2)
+  // True when advance credit was applied automatically to a later charge.
+  auto      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  payment   Payment  @relation(fields: [paymentId], references: [id])
+  charge    Charge   @relation(fields: [chargeId], references: [id])
+
+  @@index([paymentId])
+  @@index([chargeId])
+}
+
+model DepositEntry {
+  id        String      @id @default(cuid())
+  tenancyId String
+  kind      DepositKind
+  amount    Decimal     @db.Decimal(12, 2)
+  date      DateTime    @db.Date
+  note      String      @default("")
+  createdAt DateTime    @default(now())
+  tenancy   Tenancy     @relation(fields: [tenancyId], references: [id])
+
+  @@index([tenancyId])
+}
+
+model ExpenseCategory {
+  id         String             @id @default(cuid())
+  propertyId String
+  name       String
+  sortOrder  Int                @default(0)
+  archived   Boolean            @default(false)
+  property   Property           @relation(fields: [propertyId], references: [id])
+  expenses   Expense[]
+  recurring  RecurringExpense[]
+
+  @@unique([propertyId, name])
+}
+
+model RecurringExpense {
+  id          String          @id @default(cuid())
+  propertyId  String
+  categoryId  String
+  description String
+  amount      Decimal         @db.Decimal(12, 2)
+  dayOfMonth  Int             @default(1)
+  // Recurring bills marked paid on creation (salaries paid in hand) vs left unpaid until marked.
+  autoPaid    Boolean         @default(true)
+  startPeriod String          @db.Char(7)
+  endPeriod   String?         @db.Char(7)
+  createdAt   DateTime        @default(now())
+  property    Property        @relation(fields: [propertyId], references: [id])
+  category    ExpenseCategory @relation(fields: [categoryId], references: [id])
+  expenses    Expense[]
+}
+
+model Expense {
+  id              String            @id @default(cuid())
+  propertyId      String
+  categoryId      String
+  description     String
+  amount          Decimal           @db.Decimal(12, 2)
+  date            DateTime          @db.Date
+  status          ExpenseStatus     @default(UNPAID)
+  paidOn          DateTime?         @db.Date
+  dueOn           DateTime?         @db.Date
+  recurringId     String?
+  // Period a recurring expense was created for, so it is created once per month.
+  period          String?           @db.Char(7)
+  receiptName     String?
+  receiptType     String?
+  receipt         Bytes?
+  createdAt       DateTime          @default(now())
+  property        Property          @relation(fields: [propertyId], references: [id])
+  category        ExpenseCategory   @relation(fields: [categoryId], references: [id])
+  recurring       RecurringExpense? @relation(fields: [recurringId], references: [id])
+  utilityBill     UtilityBill?
+
+  @@unique([recurringId, period])
+  @@index([propertyId, date])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  propertyId String
+  actorId    String?
+  action     String
+  entity     String
+  entityId   String?
+  summary    String
+  before     Json?
+  after      Json?
+  reason     String?
+  at         DateTime @default(now())
+  property   Property @relation(fields: [propertyId], references: [id])
+  actor      User?    @relation(fields: [actorId], references: [id])
+
+  @@index([propertyId, at])
+}
