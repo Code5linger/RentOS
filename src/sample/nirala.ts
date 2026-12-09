@@ -80,7 +80,7 @@ export const SAMPLE_MISSING_READINGS: Record<string, number> = { "4B": 207, "5A"
 
 const BILL_MONTHS: Period[] = ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"];
 const WATER = [4880, 4920, 4710, 4560, 4490, 4650];
-const CATEGORIES = ["Electricity", "Water", "Gas", "Maintenance", "Repairs", "Cleaning", "Security", "Building management", "Internet", "Taxes and fees", "Other"];
+export const CATEGORIES = ["Electricity", "Water", "Gas", "Maintenance", "Repairs", "Cleaning", "Security", "Building management", "Internet", "Taxes and fees", "Other"];
 
 const ts = (date: string, seq: number) => `${date}T06:00:${String(seq % 60).padStart(2, "0")}.${String(seq).padStart(3, "0").slice(-3)}Z`;
 

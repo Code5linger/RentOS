@@ -2,7 +2,7 @@
 import type { Book, ChargeT, ExpenseT, PaymentT } from "./book";
 import { METHOD_LABEL } from "./book";
 import type { Ledger, FlatStatus } from "./ledger";
-import { D, Decimal, ZERO, formatNumber, formatRate, formatTaka, isPos, max, sum } from "./money";
+import { Decimal, ZERO, formatNumber, formatRate, formatTaka, isPos, sum } from "./money";
 import {
   addDays,
   addMonths,

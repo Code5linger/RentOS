@@ -81,7 +81,7 @@ export async function saveReading(input: z.input<typeof SaveReading>) {
 const Estimate = z.object({ unitId: zId, period: zPeriod });
 
 /** A missing reading takes the 3-month average, clearly marked as an estimate. */
-export async function useEstimate(input: z.input<typeof Estimate>) {
+export async function applyEstimate(input: z.input<typeof Estimate>) {
   return run(async (user) => {
     const f = Estimate.parse(input);
     const book = await loadBook();

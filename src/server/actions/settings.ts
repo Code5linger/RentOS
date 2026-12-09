@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { loadBook } from "../book";
 import { money, rate4, toDate } from "../convert";
-import { UserError, audit, run, zDate, zId, zMoney, zReading } from "../action";
+import { UserError, audit, run, zDate, zMoney, zReading } from "../action";
 import { hashPassword, verifyPassword } from "../auth";
 import { electricityPeriods, metersFor, standingPolicy, POLICY_LABEL } from "@/domain/electricity";
 import { D, ROUNDING_LABEL, formatRate, formatTaka, isPos } from "@/domain/money";
@@ -28,7 +28,16 @@ export async function saveProperty(input: z.input<typeof Property>) {
     await db.$transaction(async (tx) => {
       await tx.property.update({
         where: { id: book.settings.propertyId },
-        data: { ...f, breakEvenBandPct: f.bandPct.toFixed(2), bandPct: undefined } as never,
+        data: {
+          name: f.name,
+          address: f.address,
+          rentDueDay: f.rentDueDay,
+          graceDays: f.graceDays,
+          electricityDueDays: f.electricityDueDays,
+          breakEvenBandPct: f.bandPct.toFixed(2),
+          payToLine: f.payToLine,
+          mainMeterLabel: f.mainMeterLabel,
+        },
       });
       const changed = (Object.keys(f) as (keyof typeof f)[])
         .filter((k) => String(k === "bandPct" ? Number(before.breakEvenBandPct) : (before as Record<string, unknown>)[k]) !== String(f[k]))
@@ -178,4 +187,3 @@ export async function changePassword(input: z.input<typeof Password>) {
   });
 }
 
-export { zId };
