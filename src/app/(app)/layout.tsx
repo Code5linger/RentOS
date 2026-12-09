@@ -22,6 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const em = electricityMonth(book, defaultElectricityPeriod(book), ledger);
   const elecPending = em.generated || em.period >= periodOf(book.today) ? 0 : em.needs.length || 1;
   const dayOfMonth = Number(book.today.slice(8, 10));
+  const label = monthLabel(periodOf(book.today));
   const totalDays = daysInMonth(periodOf(book.today));
   return (
     <ToastProvider>
@@ -45,23 +46,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="topright">
             <span
               className="month"
+              style={{ "--p": `${(dayOfMonth / totalDays) * 100}%` } as React.CSSProperties}
+              role="progressbar"
+              aria-label="Days elapsed this month"
+              aria-valuemin={0}
+              aria-valuemax={totalDays}
+              aria-valuenow={dayOfMonth}
               title={`Day ${dayOfMonth} of ${totalDays}`}
             >
-              <Icon name="cal" />
-              <span className="mtxt">
-                {monthLabel(periodOf(book.today))}
-                <small>Day {dayOfMonth}/{totalDays}</small>
-              </span>
-              <span
-                className="mbar"
-                role="progressbar"
-                aria-label="Days elapsed this month"
-                aria-valuemin={0}
-                aria-valuemax={totalDays}
-                aria-valuenow={dayOfMonth}
-              >
-                <i style={{ width: `${(dayOfMonth / totalDays) * 100}%` }} />
-              </span>
+              <span className="fill" />
+              <span className="t sizer"><Icon name="cal" />{label}</span>
+              <span className="t base"><Icon name="cal" />{label}</span>
+              <span className="t inv" aria-hidden="true"><Icon name="cal" />{label}</span>
             </span>
             <form action={logout}>
               <button className="btn ghost sm" title="Sign out" aria-label="Sign out">

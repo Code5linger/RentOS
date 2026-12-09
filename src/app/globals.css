@@ -21,11 +21,16 @@ nav.tabsnav a[aria-current=page]{background:var(--ink);color:var(--panel)}
 .ic{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 nav.tabsnav .n{font-size:13px;font-weight:600;min-width:20px;text-align:center;border-radius:99px;padding:0 6px;background:var(--badbg);color:var(--bad)}
 nav.tabsnav .n.w{background:var(--warnbg);color:var(--warn)}
-.month{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-weight:600;white-space:nowrap}
-.month .mtxt{display:flex;flex-direction:column;line-height:1.2}
-.month .mtxt small{font-size:11px;font-weight:500;color:var(--mute)}
-.month .mbar{width:64px;height:6px;border-radius:99px;background:var(--line2);overflow:hidden}
-.month .mbar i{display:block;height:100%;border-radius:99px;background:var(--ok)}
+.month{--p:0%;--g1:light-dark(#1f9d57,#2fbf70);--g2:light-dark(#5fd38d,#7ae8a8);--tx-track:light-dark(#111815,#e8efe9);--tx-fill:light-dark(#fff,#04200e);--tx-shadow:light-dark(0 1px 2px rgba(0,40,15,.45),none);position:relative;display:inline-flex;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-weight:600;white-space:nowrap;overflow:hidden;isolation:isolate}
+.month .t{display:flex;align-items:center;gap:8px;padding:8px 12px}
+.month .t.sizer{visibility:hidden}
+.month .t.base,.month .t.inv{position:absolute;inset:0}
+.month .t.base{z-index:2;color:var(--tx-track)}
+.month .t.inv{z-index:3;color:var(--tx-fill);text-shadow:var(--tx-shadow);clip-path:inset(0 calc(100% - var(--p)) 0 0)}
+.month .fill{position:absolute;inset:0 auto 0 0;width:var(--p);z-index:1;overflow:hidden;background:linear-gradient(90deg,var(--g1),var(--g2))}
+.month .fill::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);transform:translateX(-100%);animation:mshimmer 2.8s infinite}
+@keyframes mshimmer{to{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){.month .fill::after{animation:none}}
 .topright{display:flex;align-items:center;gap:8px}
 main{max-width:1200px;margin:0 auto;padding:28px 24px 48px}
 .foot{max-width:1200px;margin:0 auto;padding:0 24px 40px;color:var(--faint);font-size:13px}
